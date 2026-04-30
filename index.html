@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>تقاسم - Split DZ (النسخة المطورة)</title>
+    <title>تقاسم - Split DZ (النسخة الاحترافية)</title>
     <style>
-        :root { --primary: #2ecc71; --dark: #1e272e; --light: #f1f2f6; --danger: #ff4757; }
+        :root { --primary: #2ecc71; --dark: #1e272e; --light: #f1f2f6; --danger: #ff4757; --info: #3498db; }
         body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; background: var(--light); margin: 0; padding: 20px; color: var(--dark); }
         .container { max-width: 500px; margin: auto; background: white; padding: 20px; border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,0.1); }
         h2 { text-align: center; color: var(--primary); margin-bottom: 25px; }
@@ -22,12 +22,17 @@
         .list { margin-top: 10px; }
         .item { background: #f9f9f9; padding: 12px; border-radius: 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border: 1px solid #eee; }
         
-        /* زر الحذف الصغير */
-        .btn-delete { width: 32px; height: 32px; padding: 0; background: var(--danger); border-radius: 8px; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .actions { display: flex; gap: 5px; }
+        .btn-small { width: 35px; height: 35px; padding: 0; border-radius: 8px; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+        .btn-delete { background: var(--danger); }
+        .btn-edit { background: var(--info); }
         
         .result-box { background: #e8f5e9; padding: 20px; border-radius: 15px; margin-top: 20px; border: 1px solid var(--primary); }
         .debt { color: #e74c3c; font-weight: bold; }
         .credit { color: #27ae60; font-weight: bold; }
+
+        /* ستايل زر المسح الشامل */
+        .clear-all { background: #7f8c8d; margin-top: 10px; font-size: 14px; }
     </style>
 </head>
 <body>
@@ -48,18 +53,31 @@
         <label>💰 تسجيل مصروف جديد:</label>
         <select id="payerSelect"></select>
         <input type="number" id="amount" placeholder="المبلغ (دج)">
-        <input type="text" id="expenseNote" placeholder="واش شرا؟ (مثلاً: بنزين)">
-        <button onclick="addExpense()" style="background: #3498db;">حفظ المصروف</button>
+        <input type="text" id="expenseNote" placeholder="واش شرا؟">
+        <button id="saveExpenseBtn" onclick="addExpense()" style="background: var(--info);">حفظ المصروف</button>
         <div id="expensesList" class="list"></div>
     </div>
 
     <button onclick="calculate()" style="background: #e67e22; margin-top: 10px; font-size: 18px;">📊 احسب الصافي</button>
+    
     <div id="result" class="result-box" style="display:none;"></div>
+    
+    <button class="clear-all" onclick="clearData()">🧹 مسح جميع البيانات</button>
 </div>
 
 <script>
-    let people = [];
-    let expenses = [];
+    // تحميل البيانات عند فتح الصفحة
+    let people = JSON.parse(localStorage.getItem('split_people')) || [];
+    let expenses = JSON.parse(localStorage.getItem('split_expenses')) || [];
+    let editIndex = -1;
+
+    // تحديث الواجهة فور التحميل
+    updateUI();
+
+    function saveData() {
+        localStorage.setItem('split_people', JSON.stringify(people));
+        localStorage.setItem('split_expenses', JSON.stringify(expenses));
+    }
 
     function addPerson() {
         const nameInput = document.getElementById('personName');
@@ -67,6 +85,7 @@
         if (name) {
             people.push({ name: name });
             nameInput.value = '';
+            saveData();
             updateUI();
         }
     }
@@ -78,49 +97,90 @@
         const noteInput = document.getElementById('expenseNote');
         const note = noteInput.value.trim() || "مصروف";
 
-        if (payer && amount > 0) {
+        if (!payer || isNaN(amount)) {
+            alert("يرجى ملء البيانات بشكل صحيح");
+            return;
+        }
+
+        if (editIndex > -1) {
+            // تحديث مصروف موجود
+            expenses[editIndex] = { payer, amount, note };
+            editIndex = -1;
+            document.getElementById('saveExpenseBtn').innerText = "حفظ المصروف";
+            document.getElementById('saveExpenseBtn').style.background = "var(--info)";
+        } else {
+            // إضافة مصروف جديد
             expenses.push({ payer, amount, note });
-            amountInput.value = '';
-            noteInput.value = '';
+        }
+
+        amountInput.value = '';
+        noteInput.value = '';
+        saveData();
+        updateUI();
+    }
+
+    function editExpense(index) {
+        const exp = expenses[index];
+        document.getElementById('payerSelect').value = exp.payer;
+        document.getElementById('amount').value = exp.amount;
+        document.getElementById('expenseNote').value = exp.note;
+        
+        editIndex = index;
+        document.getElementById('saveExpenseBtn').innerText = "تحديث المبلغ ✏️";
+        document.getElementById('saveExpenseBtn').style.background = "#f39c12";
+        window.scrollTo({ top: 150, behavior: 'smooth' });
+    }
+
+    function deletePerson(index) {
+        if(confirm("هل تريد حذف هذا الشخص؟")) {
+            people.splice(index, 1);
+            saveData();
             updateUI();
         }
     }
 
-    // حذف شخص
-    function deletePerson(index) {
-        people.splice(index, 1);
-        updateUI();
-        document.getElementById('result').style.display = 'none';
-    }
-
-    // حذف مصروف
     function deleteExpense(index) {
         expenses.splice(index, 1);
+        saveData();
         updateUI();
-        document.getElementById('result').style.display = 'none';
+    }
+
+    function clearData() {
+        if(confirm("هل أنت متأكد من مسح كل البيانات؟")) {
+            localStorage.clear();
+            people = [];
+            expenses = [];
+            updateUI();
+            document.getElementById('result').style.display = 'none';
+        }
     }
 
     function updateUI() {
-        // تحديث قائمة الأسماء مع زر الحذف
+        // تحديث قائمة الأسماء
         const pList = document.getElementById('peopleList');
         pList.innerHTML = people.map((p, index) => `
             <div class="item">
                 <span>👤 ${p.name}</span>
-                <button class="btn-delete" onclick="deletePerson(${index})">✕</button>
+                <button class="btn-small btn-delete" onclick="deletePerson(${index})">✕</button>
             </div>
         `).join('');
 
         // تحديث القائمة المنسدلة
         const select = document.getElementById('payerSelect');
+        const currentPayer = select.value;
         select.innerHTML = `<option value="">شكون خلص؟</option>` + 
             people.map(p => `<option value="${p.name}">${p.name}</option>`).join('');
+        select.value = currentPayer;
 
-        // تحديث قائمة المصاريف مع زر الحذف
+        // تحديث قائمة المصاريف مع زر التعديل
         const eList = document.getElementById('expensesList');
         eList.innerHTML = expenses.map((e, index) => `
             <div class="item">
                 <span>🛒 <b>${e.payer}</b>: ${e.amount} دج <br><small style="color:#666">${e.note}</small></span>
-                <button class="btn-delete" onclick="deleteExpense(${index})">✕</button>
+                <div class="actions">
+                    <button class="btn-small btn-edit" onclick="editExpense(${index})">✏️</button>
+                    <button class="btn-small btn-delete" onclick="deleteExpense(${index})">✕</button>
+                </div>
             </div>
         `).join('');
     }
